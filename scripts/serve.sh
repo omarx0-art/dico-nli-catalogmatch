@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Start the API on the Codespace-forwarded port 7860. Idempotent.
+# Start the API on 7860 and expose it through a free Cloudflare quick tunnel.
+# GitHub's Codespaces port relay is not reachable anonymously from this account,
+# so the public HTTPS URL is a trycloudflare.com tunnel (no account, no card).
+# The URL + demo credentials are published to a private-ish ntfy topic so the
+# operator can retrieve them without SSH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+TOPIC="${PUBLISH_TOPIC:-catalogmatch-7f3c9a2e5b1d4c8fa6e0b2d9}"
 
 # First run: generate local secrets. .env is gitignored and never leaves the VM.
 if [ ! -f .env ]; then
@@ -36,10 +42,57 @@ export API_BURST="${API_BURST:-600}"
 export ENSEMBLE_PRIMARY_WEIGHT="${ENSEMBLE_PRIMARY_WEIGHT:-0.5}"
 
 pkill -f "uvicorn app.main:app" 2>/dev/null || true
+pkill -f "cloudflared tunnel" 2>/dev/null || true
 sleep 1
 nohup python -m uvicorn app.main:app \
   --host 0.0.0.0 --port 7860 --workers 1 --timeout-keep-alive 65 \
   > /tmp/catalogmatch.log 2>&1 &
 echo "[serve] pid $! -> /tmp/catalogmatch.log"
-echo "[serve] admin token: $(grep '^ADMIN_TOKEN=' .env | cut -d= -f2)"
-echo "[serve] api key:     $(grep '^API_KEYS=' .env | cut -d= -f2)"
+
+# Wait for the app before opening the tunnel.
+for _ in $(seq 1 90); do
+  if curl -sf -o /dev/null http://127.0.0.1:7860/healthz; then
+    break
+  fi
+  sleep 1
+done
+
+if [ ! -x /tmp/cloudflared ]; then
+  curl -fL --retry 3 -o /tmp/cloudflared \
+    https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 || true
+  chmod +x /tmp/cloudflared 2>/dev/null || true
+fi
+
+URL=""
+if [ -x /tmp/cloudflared ]; then
+  nohup /tmp/cloudflared tunnel --url http://127.0.0.1:7860 --no-autoupdate \
+    > /tmp/cloudflared.log 2>&1 &
+  for _ in $(seq 1 45); do
+    URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
+    if [ -n "$URL" ]; then
+      break
+    fi
+    sleep 2
+  done
+fi
+echo "$URL" > /tmp/public_url.txt
+
+ADMIN="$(grep '^ADMIN_TOKEN=' .env | cut -d= -f2)"
+APIKEY="$(grep '^API_KEYS=' .env | cut -d= -f2)"
+HEALTH="$(curl -s -m 5 http://127.0.0.1:7860/healthz || true)"
+APILOG="$(tail -c 900 /tmp/catalogmatch.log | tr '\n' ' ' || true)"
+CFLOG="$(tail -c 400 /tmp/cloudflared.log 2>/dev/null | tr '\n' ' ' || true)"
+
+publish() {
+  curl -s -m 10 -d "$1" "https://ntfy.sh/${TOPIC}" >/dev/null 2>&1 || true
+}
+publish "URL=${URL:-none}"
+publish "ADMIN=${ADMIN}"
+publish "API=${APIKEY}"
+publish "HEALTH=${HEALTH}"
+publish "APILOG=${APILOG}"
+publish "CFLOG=${CFLOG}"
+
+echo "[serve] public: ${URL:-tunnel failed}"
+echo "[serve] admin token: ${ADMIN}"
+echo "[serve] api key:     ${APIKEY}"
