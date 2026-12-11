@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CatalogMatch — monitoring & failure control</title>
+<style>
+  :root {
+    --bg:#0b1020; --panel:#131a30; --panel2:#0f1527; --line:#26304d; --text:#e8ecf8;
+    --muted:#93a0c2; --brand:#6ea8fe; --brand2:#8b5cf6; --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1b2547 0%,var(--bg) 55%);
+    color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:24px 18px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+  h1{font-size:18px;margin:0}
+  .sub{color:var(--muted);font-size:12px}
+  a{color:var(--brand);text-decoration:none}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:14px;padding:12px 14px}
+  .kpi .v{font-size:22px;font-weight:750;letter-spacing:.2px}
+  .kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .kpi.good .v{color:var(--ok)} .kpi.warn .v{color:var(--warn)} .kpi.bad .v{color:var(--bad)}
+  .grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:14px}
+  @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:16px;padding:16px}
+  h3{margin:0 0 12px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .chart{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:6px;border-bottom:1px solid var(--line)}
+  .bar{flex:1;min-width:2px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--brand),var(--brand2));
+    opacity:.85;position:relative}
+  .bar.err{background:linear-gradient(180deg,var(--bad),#7f1d1d)}
+  .bar:hover{opacity:1}
+  .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-top:6px}
+  .split{display:grid;gap:8px}
+  .srow{display:grid;grid-template-columns:110px 1fr 60px;gap:10px;align-items:center;font-size:12px}
+  .track{height:9px;background:#0a1022;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--ok),#0ea5e9)}
+  .fill.fb{background:linear-gradient(90deg,var(--warn),#f97316)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  td{padding:6px 8px;border-bottom:1px solid rgba(38,48,77,.55);color:#cfd8ee}
+  .tag{font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .tag.p{color:var(--ok);border-color:rgba(52,211,153,.4)}
+  .tag.f{color:var(--warn);border-color:rgba(251,191,36,.4)}
+  .tag.c{color:var(--brand);border-color:rgba(110,168,254,.4)}
+  .admin{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{border:1px solid var(--line);background:#182242;color:var(--text);padding:8px 12px;border-radius:10px;
+    font-weight:600;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--brand)}
+  button.danger{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.4);color:#fca5a5}
+  button.warn{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.35);color:#fcd34d}
+  button.ok{background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.35);color:#6ee7b7}
+  input{background:#0a1022;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:8px 10px;font:inherit;font-size:12px;outline:none}
+  .state{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .badge{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .badge.live{color:var(--ok);border-color:rgba(52,211,153,.4)}
+  .badge.down{color:var(--bad);border-color:rgba(248,113,113,.45)}
+  .note{color:var(--muted);font-size:11px;margin-top:8px}
+  .msg{font-size:12px;margin-top:8px;color:var(--brand)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>CatalogMatch · monitoring & failure control</h1>
+      <div class="sub">Live counters from the serving process · auto-refresh 2s · <a href="/">← demo</a></div>
+    </div>
+    <div class="state" id="state"></div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k">Requests</div><div class="v" id="req">0</div></div>
+    <div class="kpi"><div class="k">RPS (last min)</div><div class="v" id="rps">0.00</div></div>
+    <div class="kpi"><div class="k">p95 latency</div><div class="v" id="p95">0 ms</div></div>
+    <div class="kpi"><div class="k">Error rate</div><div class="v" id="err">0%</div></div>
+    <div class="kpi good"><div class="k">Cache hit rate</div><div class="v" id="cache">0%</div></div>
+    <div class="kpi warn"><div class="k">Fallback served</div><div class="v" id="degraded">0</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Traffic per minute (blue = ok, red = 5xx)</h3>
+      <div class="chart" id="chart"></div>
+      <div class="axis"><span id="t0">—</span><span>now</span></div>
+      <h3 style="margin-top:18px">Latency (ms) per minute — bar height = max, line = avg</h3>
+      <div class="chart" id="lat"></div>
+    </div>
+
+    <div class="card">
+      <h3>Where predictions come from</h3>
+      <div class="split" id="split"></div>
+      <h3 style="margin-top:18px">Pipeline</h3>
+      <div class="note" id="pipe">—</div>
+
+      <h3 style="margin-top:18px">Failure test control</h3>
+      <div class="admin">
+        <input id="token" type="password" placeholder="admin token" style="width:150px" />
+        <button class="ok" data-mode="on">Model ON</button>
+        <button class="danger" data-mode="off">Model OFF</button>
+        <button class="warn" data-mode="slow">Slow 5s</button>
+        <button data-mode="reset">Reset stats</button>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="note">Model OFF = primary model disabled; requests still return 200 with a fallback label and <code>degraded=true</code>. Slow 5s forces timeouts, opens the circuit breaker, then serves the fallback.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>Recent requests (from SQLite usage store)</h3>
+    <table>
+      <thead><tr><th>time</th><th>key</th><th>label</th><th>source</th><th>latency</th><th>status</th><th>flags</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+let last = null;
+
+function bars(container, series, valueKey, maxKey) {
+  const max = Math.max(1, ...series.map((s) => s[maxKey]));
+  container.innerHTML = series.map((s) => {
+    const h = Math.max(2, Math.round((s[valueKey] / max) * 116));
+    return `<div class="bar" title="${new Date(s.t * 1000).toLocaleTimeString()} · ${s[valueKey]}" style="height:${h}px"></div>`;
+  }).join("");
+}
+
+function splitRow(name, value, total, cls) {
+  const pct = total ? (value / total) * 100 : 0;
+  return `<div class="srow"><span>${name}</span>
+    <div class="track"><div class="fill ${cls}" style="width:${pct.toFixed(1)}%"></div></div>
+    <span>${value}</span></div>`;
+}
+
+async function refresh() {
+  try {
+    const data = await (await fetch("/stats")).json();
+    last = data;
+    const runtime = data.runtime || {};
+    const series = data.series || [];
+    const lastMinute = series[series.length - 1] || { requests: 0 };
+
+    $("req").textContent = data.requests;
+    $("rps").textContent = (lastMinute.requests / 60).toFixed(2);
+    $("p95").textContent = `${(data.latency_ms?.p95 ?? 0).toFixed(0)} ms`;
+    const errPct = (data.error_rate ?? 0) * 100;
+    $("err").textContent = `${errPct.toFixed(2)}%`;
+    $("err").parentElement.className = "kpi " + (errPct > 1 ? "bad" : errPct > 0 ? "warn" : "good");
+    $("cache").textContent = `${((data.cache_hit_rate ?? 0) * 100).toFixed(1)}%`;
+    $("degraded").textContent = data.degraded ?? 0;
+
+    const chartSeries = series.slice(-40);
+    $("chart").innerHTML = chartSeries.map((s) => {
+      const max = Math.max(1, ...chartSeries.map((x) => x.requests));
+      const h = Math.max(2, Math.round((s.requests / max) * 116));
+      const pct = s.requests ? (s.errors / s.requests) * 100 : 0;
+      return `<div class="bar ${pct > 1 ? "err" : ""}" title="${new Date(s.t * 1000).toLocaleTimeString()} · ${s.requests} req · ${s.errors} err" style="height:${h}px"></div>`;
+    }).join("") || `<div class="note">waiting for traffic…</div>`;
+    $("t0").textContent = chartSeries.length ? new Date(chartSeries[0].t * 1000).toLocaleTimeString() : "—";
+
+    const latSeries = series.slice(-40);
+    const latMax = Math.max(1, ...latSeries.map((s) => s.max_latency_ms));
+    $("lat").innerHTML = latSeries.map((s) => {
+      const h = Math.max(2, Math.round((s.max_latency_ms / latMax) * 116));
+      return `<div class="bar" title="${new Date(s.t * 1000).toLocaleTimeString()} · avg ${s.avg_latency_ms} ms · max ${s.max_latency_ms} ms" style="height:${h}px;opacity:${0.35 + 0.65 * (s.avg_latency_ms / Math.max(1, s.max_latency_ms))}"></div>`;
+    }).join("");
+
+    const total = data.requests || 0;
+    const bySource = data.by_source || {};
+    $("split").innerHTML = [
+      splitRow("primary", bySource.primary || 0, total, ""),
+      splitRow("cache", bySource.cache || 0, total, ""),
+      splitRow("fallback", bySource.fallback || 0, total, "fb")
+    ].join("");
+
+    $("pipe").innerHTML =
+      `mode <b>${esc(runtime.mode)}</b> · breaker <b>${esc(runtime.breaker)}</b> · ` +
+      `queue <b>${runtime.queue_depth ?? 0}</b> · batch max <b>${runtime.batch?.max_batch ?? "-"}</b> · ` +
+      `observed batch <b>${runtime.batch?.max_observed ?? 0}</b> · cache entries <b>${runtime.cache_entries ?? 0}</b>`;
+
+    $("state").innerHTML =
+      `<span class="badge ${runtime.model_loaded ? "live" : "down"}">model ${runtime.model_loaded ? "loaded" : "unavailable"}</span>` +
+      `<span class="badge">mode ${esc(runtime.mode)}</span>` +
+      `<span class="badge">breaker ${esc(runtime.breaker)}</span>` +
+      `<span class="badge">uptime ${Math.round(data.uptime_s || 0)}s</span>` +
+      `<span class="badge">db ${data.db?.total ?? 0} rows</span>`;
+
+    $("recent").innerHTML = (data.recent || []).map((r) =>
+      `<tr><td>${new Date(r.ts * 1000).toLocaleTimeString()}</td><td>${esc(r.api_key)}</td>` +
+      `<td>${esc(r.label || "-")}</td><td><span class="tag ${r.source === "primary" ? "p" : r.source === "fallback" ? "f" : "c"}">${esc(r.source)}</span></td>` +
+      `<td>${r.latency_ms.toFixed(1)} ms</td><td>${r.status}</td>` +
+      `<td>${r.cached ? "cached " : ""}${r.degraded ? "degraded" : ""}</td></tr>`
+    ).join("") || `<tr><td colspan="7" class="note">no requests yet</td></tr>`;
+  } catch (error) {
+    $("msg").textContent = `refresh failed: ${error.message}`;
+  }
+}
+
+async function admin(mode) {
+  const token = $("token").value.trim();
+  if (!token) { $("msg").textContent = "enter the admin token first"; return; }
+  const endpoint = mode === "reset" ? "/admin/reset" : "/admin/mode";
+  const body = mode === "reset" ? null : JSON.stringify({ mode, slow_ms: mode === "slow" ? 5000 : 0 });
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": token },
+      body
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+    $("msg").textContent = data.note || "stats reset";
+    refresh();
+  } catch (error) {
+    $("msg").textContent = error.message;
+  }
+}
+
+document.querySelectorAll("button[data-mode]").forEach((button) => {
+  button.addEventListener("click", () => admin(button.dataset.mode));
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

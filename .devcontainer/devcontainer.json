@@ -1,0 +1,21 @@
+{
+  "name": "CatalogMatch DiCo-NLI (free Codespace)",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+  "postCreateCommand": "pip install --no-cache-dir -r requirements.txt && bash scripts/download_model.sh",
+  "postStartCommand": "bash scripts/serve.sh",
+  "forwardPorts": [
+    7860
+  ],
+  "portsAttributes": {
+    "7860": {
+      "label": "CatalogMatch API",
+      "onAutoForward": "openPreview",
+      "visibility": "public"
+    }
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  }
+}

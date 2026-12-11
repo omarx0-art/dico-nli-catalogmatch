@@ -1,0 +1,10 @@
+# checkpoint is a GitHub Release asset, not a git blob
+model/model.safetensors
+model/*.part
+# runtime state
+.env
+data/*.db
+data/*.db-*
+__pycache__/
+*.pyc
+*.log

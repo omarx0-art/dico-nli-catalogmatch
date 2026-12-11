@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CatalogMatch — directional product matching API</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #131a30; --panel2: #0f1527; --line: #26304d;
+    --text: #e8ecf8; --muted: #93a0c2; --brand: #6ea8fe; --brand2: #8b5cf6;
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1b2547 0%, var(--bg) 55%);
+    color: var(--text); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--brand), var(--brand2)); font-weight: 800; color: #fff;
+    box-shadow: 0 8px 24px rgba(110,168,254,.35);
+  }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); padding: 6px 10px; border-radius: 999px; }
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--panel2));
+    border: 1px solid var(--line); border-radius: 18px; padding: 22px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+  textarea, input[type=text], input[type=password] {
+    width: 100%; background: #0a1022; color: var(--text); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font: inherit; resize: vertical; outline: none;
+  }
+  textarea:focus, input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(110,168,254,.15); }
+  textarea { min-height: 84px; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  button {
+    border: 1px solid var(--line); background: #182242; color: var(--text); padding: 10px 16px;
+    border-radius: 11px; font-weight: 600; cursor: pointer; transition: .15s ease;
+  }
+  button:hover { transform: translateY(-1px); border-color: var(--brand); }
+  button.primary { background: linear-gradient(135deg, var(--brand), var(--brand2)); border: none; color: #fff; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .55; cursor: wait; transform: none; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .switch input { accent-color: var(--brand); width: 16px; height: 16px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip {
+    font-size: 12px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px;
+    padding: 6px 11px; cursor: pointer; background: rgba(255,255,255,.02);
+  }
+  .chip:hover { color: var(--text); border-color: var(--brand); }
+  .result { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 20px; display: none; }
+  .result.show { display: block; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .labelrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .pill { padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 13px; letter-spacing: .02em; }
+  .pill.EQUIVALENCE { background: rgba(52,211,153,.14); color: var(--ok); border: 1px solid rgba(52,211,153,.35); }
+  .pill.FORWARD_ENTAILMENT { background: rgba(110,168,254,.14); color: var(--brand); border: 1px solid rgba(110,168,254,.35); }
+  .pill.BACKWARD_ENTAILMENT { background: rgba(139,92,246,.16); color: #b79cff; border: 1px solid rgba(139,92,246,.4); }
+  .pill.NEGATIVE_OTHER { background: rgba(148,163,184,.12); color: #b6c2dc; border: 1px solid rgba(148,163,184,.3); }
+  .conf { color: var(--muted); font-size: 13px; }
+  .bars { margin-top: 14px; display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 190px 1fr 58px; align-items: center; gap: 10px; font-size: 12px; }
+  .track { height: 8px; background: #0a1022; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand), var(--brand2)); transition: width .3s ease; }
+  .meta { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: rgba(255,255,255,.02); }
+  .tag.hot { color: var(--ok); border-color: rgba(52,211,153,.35); }
+  .tag.warn { color: var(--warn); border-color: rgba(251,191,36,.35); }
+  .rev { margin-top: 16px; background: rgba(255,255,255,.02); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .rev h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .consistent { color: var(--ok); } .inconsistent { color: var(--bad); }
+  .err { margin-top: 14px; color: var(--bad); font-size: 13px; display: none; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  a { color: var(--brand); text-decoration: none; }
+  .keyrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .keyrow input { max-width: 220px; }
+  code { background: #0a1022; border: 1px solid var(--line); padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">CM</div>
+      <div>
+        <h1>CatalogMatch</h1>
+        <div class="sub">Directional product-relation API · powered by a fine-tuned DiCo-NLI model</div>
+      </div>
+    </div>
+    <div class="badge">demo · free tier</div>
+  </header>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label for="t1">Text A (premise)</label>
+        <textarea id="t1" placeholder="e.g. iphone 15 pro max 256gb">iphone 15 pro max 256gb</textarea>
+      </div>
+      <div>
+        <label for="t2">Text B (hypothesis)</label>
+        <textarea id="t2" placeholder="e.g. iphone 15 pro max">iphone 15 pro max</textarea>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="go">Predict relation</button>
+      <button class="ghost" id="swap" title="Swap A and B">⇄ Swap</button>
+      <label class="switch"><input type="checkbox" id="rev" checked /> Check reversal consistency</label>
+    </div>
+
+    <div class="examples" id="examples"></div>
+
+    <div class="keyrow">
+      <span class="sub">API key</span>
+      <input type="password" id="key" value="demo" />
+      <span class="sub">(<code>demo</code> is rate-limited; use your key for load tests)</span>
+    </div>
+
+    <div class="err" id="err"></div>
+
+    <div class="result" id="result">
+      <div class="labelrow">
+        <span class="pill" id="pill">—</span>
+        <span class="conf" id="conf"></span>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="meta" id="meta"></div>
+      <div class="rev" id="revbox" style="display:none">
+        <h4>Reversal check (SoftCons)</h4>
+        <div id="revtext"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Model: fine-tuned DistilBERT · 4 labels</span>
+    <a href="/dashboard">→ Monitoring dashboard</a>
+    <a href="/docs">→ OpenAPI docs</a>
+    <span>Free deployment: Hugging Face Spaces (Docker)</span>
+  </footer>
+</div>
+
+<script>
+const LABELS = ["BACKWARD_ENTAILMENT", "EQUIVALENCE", "FORWARD_ENTAILMENT", "NEGATIVE_OTHER"];
+const EXAMPLES = [
+  ["iphone 15 pro max 256gb", "iphone 15 pro max"],
+  ["wireless noise cancelling headphones", "wireless headphones"],
+  ["usb c charger 65w", "usb c charger"],
+  ["red cotton t-shirt", "cotton t-shirt"],
+  ["laptop", "gaming laptop"],
+  ["nike air max 90", "nike air max 90"],
+  ["stainless steel water bottle", "insulated steel bottle"],
+  ["4k oled tv 55 inch", "oled tv"],
+  ["samsung galaxy s24 ultra 512gb", "samsung galaxy s24 ultra"],
+  ["mechanical keyboard rgb", "mechanical keyboard"]
+];
+const $ = (id) => document.getElementById(id);
+
+$("examples").innerHTML = EXAMPLES.map(([a, b], i) =>
+  `<span class="chip" data-i="${i}">${a} ⟶ ${b}</span>`).join("");
+$("examples").addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  const [a, b] = EXAMPLES[Number(chip.dataset.i)];
+  $("t1").value = a; $("t2").value = b;
+});
+
+$("swap").addEventListener("click", () => {
+  const a = $("t1").value; $("t1").value = $("t2").value; $("t2").value = a;
+});
+
+function showError(message) {
+  $("err").style.display = message ? "block" : "none";
+  $("err").textContent = message || "";
+}
+
+function renderBars(probs) {
+  $("bars").innerHTML = LABELS.map((label) => {
+    const p = Math.max(0, Math.min(1, probs[label] || 0));
+    return `<div class="bar"><span>${label}</span>
+      <div class="track"><div class="fill" style="width:${(p * 100).toFixed(1)}%"></div></div>
+      <span>${(p * 100).toFixed(1)}%</span></div>`;
+  }).join("");
+}
+
+async function predict() {
+  showError("");
+  const btn = $("go");
+  btn.disabled = true; btn.textContent = "Predicting…";
+  try {
+    const response = await fetch("/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": $("key").value.trim() },
+      body: JSON.stringify({
+        text1: $("t1").value,
+        text2: $("t2").value,
+        include_reverse: $("rev").checked
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.detail || `HTTP ${response.status}`);
+    }
+    $("result").classList.add("show");
+    const pill = $("pill");
+    pill.textContent = data.label.replaceAll("_", " ");
+    pill.className = "pill " + data.label;
+    $("conf").textContent = `${(data.confidence * 100).toFixed(1)}% confidence`;
+    renderBars(data.probabilities);
+
+    const tags = [
+      `<span class="tag">model: ${data.model}</span>`,
+      `<span class="tag ${data.cached ? "hot" : ""}">${data.cached ? "cache HIT" : "cache miss"}</span>`,
+      `<span class="tag">${data.latency_ms.toFixed(1)} ms</span>`
+    ];
+    if (data.degraded) tags.push(`<span class="tag warn">fallback (degraded)</span>`);
+    $("meta").innerHTML = tags.join("");
+
+    if (data.reverse) {
+      $("revbox").style.display = "block";
+      const [a, b] = [data.label, data.reverse.label];
+      const ok = data.soft_consistent;
+      const verdict = ok === null
+        ? `<span>Relation outside the reversible subset — consistency not defined.</span>`
+        : ok
+          ? `<span class="consistent">✓ consistent</span> — A→B <b>${a.replaceAll("_"," ").toLowerCase()}</b> and B→A <b>${b.replaceAll("_"," ").toLowerCase()}</b>.`
+          : `<span class="inconsistent">✗ inconsistent</span> — A→B <b>${a.replaceAll("_"," ").toLowerCase()}</b> but B→A <b>${b.replaceAll("_"," ").toLowerCase()}</b>.`;
+      $("revtext").innerHTML = verdict;
+    } else {
+      $("revbox").style.display = "none";
+    }
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    btn.disabled = false; btn.textContent = "Predict relation";
+  }
+}
+
+$("go").addEventListener("click", predict);
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") predict();
+});
+predict();
+</script>
+</body>
+</html>
