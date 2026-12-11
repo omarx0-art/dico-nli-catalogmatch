@@ -17,6 +17,12 @@ PY
   chmod 600 .env
 fi
 
+# Self-healing: the release asset may not have been published when the
+# devcontainer was created, or the disk was reset.
+if [ ! -f model/model.safetensors ]; then
+  bash scripts/download_model.sh
+fi
+
 set -a
 # shellcheck disable=SC1091
 . ./.env
