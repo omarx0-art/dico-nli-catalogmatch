@@ -7,6 +7,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Rebuilds do not update the workspace checkout; pull before starting so the
+# running code always matches the repo HEAD. Untracked files (.env, weights) stay.
+git fetch --quiet origin main 2>/dev/null || true
+git reset --hard origin/main 2>/dev/null || true
+
 TOPIC="${PUBLISH_TOPIC:-catalogmatch-7f3c9a2e5b1d4c8fa6e0b2d9}"
 
 # First run: generate local secrets. .env is gitignored and never leaves the VM.
