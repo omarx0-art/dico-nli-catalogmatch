@@ -98,24 +98,28 @@ class FallbackModel:
             return [lexical_heuristic(a, b) for a, b in pairs]
 
         bundle = self.bundle
-        matrix = sp.hstack(
-            [
-                bundle["vectorizer_prefix"].transform(_prefix_view(pairs)),
-                bundle["vectorizer_set"].transform(_set_view(pairs)),
-            ]
-        ).tocsr()
-        probabilities = bundle["classifier"].predict_proba(matrix)
-        classes = [str(c) for c in bundle["classifier"].classes_]
+        try:
+            matrix = sp.hstack(
+                [
+                    bundle["vectorizer_prefix"].transform(_prefix_view(pairs)),
+                    bundle["vectorizer_set"].transform(_set_view(pairs)),
+                ]
+            ).tocsr()
+            probabilities = bundle["classifier"].predict_proba(matrix)
+            classes = [str(c) for c in bundle["classifier"].classes_]
 
-        results: list[dict] = []
-        for row in probabilities:
-            best = max(range(len(row)), key=row.__getitem__)
-            results.append(
-                {
-                    "label": classes[best],
-                    "confidence": float(row[best]),
-                    "probabilities": {name: float(row[classes.index(name)]) if name in classes else 0.0
-                                      for name in LABELS},
-                }
-            )
-        return results
+            results: list[dict] = []
+            for row in probabilities:
+                best = max(range(len(row)), key=row.__getitem__)
+                results.append(
+                    {
+                        "label": classes[best],
+                        "confidence": float(row[best]),
+                        "probabilities": {name: float(row[classes.index(name)]) if name in classes else 0.0
+                                          for name in LABELS},
+                    }
+                )
+            return results
+        except Exception as exc:  # version mismatch / corrupt artefact: never fail the request
+            print(f"[fallback] tfidf failed ({type(exc).__name__}: {exc}); using lexical heuristic", flush=True)
+            return [lexical_heuristic(a, b) for a, b in pairs]

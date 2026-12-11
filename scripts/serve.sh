@@ -93,6 +93,11 @@ publish "HEALTH=${HEALTH}"
 publish "APILOG=${APILOG}"
 publish "CFLOG=${CFLOG}"
 
+SELFTEST="$(curl -s -m 60 -X POST http://127.0.0.1:7860/predict \
+  -H 'Content-Type: application/json' -H "X-API-Key: ${APIKEY}" \
+  -d '{"text1":"iphone 15 pro max 256gb","text2":"iphone 15 pro max"}' || true)"
+publish "SELFTEST=${SELFTEST}"
+
 echo "[serve] public: ${URL:-tunnel failed}"
 echo "[serve] admin token: ${ADMIN}"
 echo "[serve] api key:     ${APIKEY}"

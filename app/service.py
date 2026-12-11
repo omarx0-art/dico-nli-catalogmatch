@@ -136,8 +136,11 @@ class PredictionService:
                 self.breaker.success()
                 wait_ms = max(0.0, (time.perf_counter() - started) * 1000.0 - result.get("inference_ms", 0.0))
                 if self.settings.ensemble_primary_weight < 1.0:
-                    shadow = self.fallback.predict_batch([(text1, text2)])[0]
-                    result = self._blend(result, shadow)
+                    try:
+                        shadow = self.fallback.predict_batch([(text1, text2)])[0]
+                        result = self._blend(result, shadow)
+                    except Exception as exc:
+                        print(f"[predict] blend failed ({type(exc).__name__}: {exc}); using primary only", flush=True)
                 if not bypass_cache:
                     self.cache.set(key, result, source="primary")
                 return result, "primary", wait_ms
