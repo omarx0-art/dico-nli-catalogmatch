@@ -51,7 +51,10 @@ class PrimaryModel:
                 max_length=self.max_length,
                 return_tensors="pt",
             )
-            logits = self.model(**encoded).logits
+            # Transformers 4.x returns token_type_ids for some tokenizers while
+            # DistilBERT does not accept them; keep only the model's inputs.
+            inputs = {k: v for k, v in encoded.items() if k in ("input_ids", "attention_mask")}
+            logits = self.model(**inputs).logits
             probabilities = torch.softmax(logits, dim=-1).tolist()
         elapsed_ms = (time.perf_counter() - started) * 1000.0
 
