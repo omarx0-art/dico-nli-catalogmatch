@@ -44,6 +44,14 @@ export ENSEMBLE_PRIMARY_WEIGHT="${ENSEMBLE_PRIMARY_WEIGHT:-0.5}"
 pkill -f "uvicorn app.main:app" 2>/dev/null || true
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 sleep 1
+
+# The devcontainer can be rebuilt without re-running postCreate, which leaves
+# stale wheels (e.g. scikit-learn 1.5.2 vs the 1.9.1 used to pickle the
+# fallback). Re-assert the exact deployment stack on every start; pip is a
+# fast no-op when everything already matches.
+python -m pip install -q --disable-pip-version-check -r requirements.txt || true
+VERS="$(python -c 'import sklearn, transformers; print("sklearn", sklearn.__version__, "transformers", transformers.__version__)' 2>&1 | tail -1)"
+
 nohup python -m uvicorn app.main:app \
   --host 0.0.0.0 --port 7860 --workers 1 --timeout-keep-alive 65 \
   > /tmp/catalogmatch.log 2>&1 &
@@ -87,6 +95,7 @@ publish() {
   curl -s -m 10 -d "$1" "https://ntfy.sh/${TOPIC}" >/dev/null 2>&1 || true
 }
 publish "URL=${URL:-none}"
+publish "VERS=${VERS}"
 publish "ADMIN=${ADMIN}"
 publish "API=${APIKEY}"
 publish "HEALTH=${HEALTH}"
